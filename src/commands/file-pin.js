@@ -1,26 +1,32 @@
 /*
   The file-stage command should be run before running this command.
 
-  This command will generate a Proof-of-Burn and a Pin Claim transaction
-  for the file that was staged using the file-stage command. It will cause
-  the file (CID) to be redundently pinned across multiple IPFS nodes
-  (which are part of the PSFFPP network).
+  This command pays for a pin in BCH (PS010 v2.0.0), then generates a Pin Claim
+  for the file that was staged using the file-stage command. It will cause the
+  file (CID) to be redundently pinned across multiple IPFS nodes (which are
+  part of the PSFFPP network).
 */
 
 // Global npm libraries
+import axios from 'axios'
+import PSFFPP from 'psffpp'
 
 // Local libraries
 import WalletUtil from '../lib/wallet-util.js'
 import config from '../../config/index.js'
 
-class FileStage {
+class FilePin {
   constructor () {
     // Encapsulate Dependencies
     this.walletUtil = new WalletUtil()
     this.config = config
+    this.axios = axios
+    this.PSFFPP = PSFFPP
 
     // Bind 'this' object to all subfunctions.
     this.run = this.run.bind(this)
+    this.pinFile = this.pinFile.bind(this)
+    this.getQuote = this.getQuote.bind(this)
     this.validateFlags = this.validateFlags.bind(this)
   }
 
@@ -34,19 +40,14 @@ class FileStage {
       // Instantiate the PSFFPP library.
       this.psffpp = this.walletUtil.instancePsffpp(this.bchWallet)
 
-      // Get the cost to write 1MB to the PSFFPP network.
-      // const writePrice = await this.psffpp.getMcWritePrice()
-      // const writePrice = await this.bchWallet.getPsfWritePrice()
-      // console.log(`Cost to write 1MB to the PSFFPP network: ${writePrice}`)
-
-      // Generate a Pin Claim
-      const pinObj = {
+      // Pay for the pin in BCH, then create the Pin Claim.
+      const { paymentTxid, claimTxid } = await this.pinFile({
         cid: flags.cid,
         filename: flags.filename,
         fileSizeInMegabytes: parseInt(flags.size)
-      }
-      const { pobTxid, claimTxid } = await this.psffpp.createPinClaim(pinObj)
-      console.log(`pobTxid: https://bch.loping.net/tx/${pobTxid}`)
+      })
+
+      console.log(`paymentTxid: https://bch.loping.net/tx/${paymentTxid}`)
       console.log(`claimTxid: https://bch.loping.net/tx/${claimTxid}`)
       console.log(`Check pinning status: https://pin.fullstack.cash/ipfs/pin-status/${flags.cid}`)
       console.log('Once pinned, your file will be accessible here:')
@@ -56,6 +57,71 @@ class FileStage {
     } catch (err) {
       console.error('Error in file-pin: ', err)
       return 0
+    }
+  }
+
+  // Pay for a pin in BCH sats, then create the Pin Claim that references that
+  // payment (PS010 v2.0.0 §6). Returns { paymentTxid, claimTxid }.
+  async pinFile (inObj = {}) {
+    try {
+      const { cid, filename, fileSizeInMegabytes } = inObj
+
+      // 1. Quote the price. The pin-service advertises a payout address and a
+      // sats-per-MB rate; the amount to pay is computed from the locked fee
+      // schedule (100 KB minimum charge, dust-bounded at 546 sats).
+      const { address, satsRequired } = await this.getQuote({ fileSizeInMegabytes })
+      console.log(`Paying ${satsRequired} sats to ${address} to pin ${cid}.`)
+
+      // 2. Pay the sats to the pin-service payout address.
+      const paymentTxid = await this.bchWallet.send([{ address, amountSat: satsRequired }])
+      if (!paymentTxid) {
+        throw new Error('Failed to broadcast the BCH payment for the pin claim.')
+      }
+      console.log(`Payment Transaction ID: ${paymentTxid}`)
+      console.log(`https://bch.loping.net/tx/${paymentTxid}`)
+
+      // 3. Generate the Pin Claim, with the payment txid in field 2.
+      const result = await this.psffpp.createPinClaimBCH({ cid, filename, paymentTxid })
+      console.log(`Claim Transaction ID: ${result.claimTxid}`)
+
+      return result
+    } catch (err) {
+      console.error('Error in file-pin.js/pinFile(): ', err)
+      throw err
+    }
+  }
+
+  // Get the BCH payout address, and the amount to pay in sats, from the
+  // pin-service. Fails closed if the service does not return a usable quote.
+  async getQuote (inObj = {}) {
+    try {
+      const { fileSizeInMegabytes } = inObj
+
+      if (typeof fileSizeInMegabytes !== 'number' || !Number.isFinite(fileSizeInMegabytes) || fileSizeInMegabytes <= 0) {
+        throw new Error('fileSizeInMegabytes must be a finite number > 0')
+      }
+
+      const url = `${this.config.pinServiceUrl}/ipfs/payment-address`
+      const { data } = await this.axios.get(url)
+      const { address, satsPerMb } = data
+
+      if (!address || typeof address !== 'string') {
+        throw new Error(`The pin-service at ${url} did not return a payout address. Refusing to pay.`)
+      }
+      if (typeof satsPerMb !== 'number' || !Number.isFinite(satsPerMb) || satsPerMb <= 0) {
+        throw new Error(`The pin-service at ${url} did not return a usable satsPerMb rate. Refusing to pay.`)
+      }
+
+      // The fee schedule lives in the psffpp library, so that the client, the
+      // pin-service and the stager can not drift apart. PS010 §3 is a decimal
+      // MB, with a locked 100 KB minimum charge and a 546 sat dust floor.
+      const fileSizeBytes = Math.ceil(fileSizeInMegabytes * 1000000)
+      const satsRequired = this.PSFFPP.requiredSatsBCH({ fileSizeBytes, satsPerMb })
+
+      return { address, satsPerMb, satsRequired }
+    } catch (err) {
+      console.error('Error in file-pin.js/getQuote(): ', err)
+      throw err
     }
   }
 
@@ -92,4 +158,4 @@ class FileStage {
   }
 }
 
-export default FileStage
+export default FilePin
