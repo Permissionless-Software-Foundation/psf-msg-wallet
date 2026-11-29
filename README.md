@@ -127,7 +127,11 @@ Stage a file for pinning to the [PSF IPFS network](https://psffpp.com).
 
 #### Pin a Staged File
 
-Pin a staged file to the [PSF IPFS network](https://psffpp.com).
+Pin a staged file to the [PSF IPFS network](https://psffpp.com). The pin is paid for in BCH: the
+command quotes the price from the pin-service (`GET /ipfs/payment-address`), pays the sats to the
+advertised payout address, then publishes a Pin Claim that references that payment
+(PS010 v2.0.0). The pin-service URL defaults to `http://192.168.1.115:5031` and can be set with the
+`PIN_SERVICE_URL` environment variable.
 
 ##### Arguments
 
@@ -139,3 +143,8 @@ Pin a staged file to the [PSF IPFS network](https://psffpp.com).
 ##### Example
 
 - `node psf-msg-wallet.js file-pin -n wallet1 -c bafkreidsivvxjiz4c2jmhn2myckfcso6grk7yqk3iysjna4i2ed4w6mzeu -s 1 -f README.md`
+
+##### Output
+
+The command prints the BCH payment transaction ID and the Pin Claim transaction ID, e.g.
+`paymentTxid: ...` and `claimTxid: ...`.

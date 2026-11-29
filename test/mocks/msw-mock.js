@@ -151,6 +151,10 @@ class BchWallet {
     return true
   }
 
+  async send () {
+    return 'fake-txid'
+  }
+
   async broadcast () {
     return true
   }
