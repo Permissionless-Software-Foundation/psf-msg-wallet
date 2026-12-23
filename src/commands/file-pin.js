@@ -68,7 +68,7 @@ class FilePin {
 
       // 1. Quote the price. The pin-service advertises a payout address and a
       // sats-per-MB rate; the amount to pay is computed from the locked fee
-      // schedule (100 KB minimum charge, dust-bounded at 546 sats).
+      // schedule (flat 4,000-sat minimum payment, PS010 §3).
       const { address, satsRequired } = await this.getQuote({ fileSizeInMegabytes })
       console.log(`Paying ${satsRequired} sats to ${address} to pin ${cid}.`)
 
@@ -114,7 +114,7 @@ class FilePin {
 
       // The fee schedule lives in the psffpp library, so that the client, the
       // pin-service and the stager can not drift apart. PS010 §3 is a decimal
-      // MB, with a locked 100 KB minimum charge and a 546 sat dust floor.
+      // MB with a flat 4,000-sat minimum payment.
       const fileSizeBytes = Math.ceil(fileSizeInMegabytes * 1000000)
       const satsRequired = this.PSFFPP.requiredSatsBCH({ fileSizeBytes, satsPerMb })
 
