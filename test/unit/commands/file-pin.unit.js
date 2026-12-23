@@ -77,8 +77,8 @@ describe('#file-pin', () => {
 
   describe('#pinFile', () => {
     it('should pay the quote in BCH, then pass that payment txid to createPinClaimBCH', async () => {
-      // Quote: 0.1 MB at 2000 sats/MB is below the 100 KB minimum charge, so the
-      // 546 sat dust floor is the amount to pay.
+      // Quote: 0.1 MB at 2000 sats/MB meters 200 sats, so the flat 4,000-sat
+      // minimum payment is the amount to pay.
       sandbox.stub(uut.axios, 'get').resolves({
         data: { address: PAYOUT_ADDRESS, satsPerMb: 2000 }
       })
@@ -116,9 +116,9 @@ describe('#file-pin', () => {
       assert.equal(result.paymentTxid, 'fake-payment-txid')
       assert.equal(result.claimTxid, 'fake-claim-txid')
 
-      // (c) The dust-bounded amount is paid to the advertised payout address.
+      // (c) The minimum-payment amount is paid to the advertised payout address.
       assert.deepEqual(uut.bchWallet.send.firstCall.args[0], [
-        { address: PAYOUT_ADDRESS, amountSat: 546 }
+        { address: PAYOUT_ADDRESS, amountSat: 4000 }
       ])
     })
 
@@ -145,41 +145,55 @@ describe('#file-pin', () => {
   })
 
   describe('#getQuote', () => {
-    it('should quote the metered price for a file over the minimum charge', async () => {
+    it('should quote the metered price for a file over the minimum payment floor', async () => {
       sandbox.stub(uut.axios, 'get').resolves({
         data: { address: PAYOUT_ADDRESS, satsPerMb: 2000 }
       })
 
-      // 2 MB at 2000 sats/MB = 4000 sats.
-      const result = await uut.getQuote({ fileSizeInMegabytes: 2 })
+      // 3 MB at 2000 sats/MB = 6000 sats, above the flat 4,000-sat minimum.
+      const result = await uut.getQuote({ fileSizeInMegabytes: 3 })
 
       assert.equal(result.address, PAYOUT_ADDRESS)
-      assert.equal(result.satsRequired, 4000)
+      assert.equal(result.satsRequired, 6000)
       assert.include(uut.axios.get.firstCall.args[0], '/ipfs/payment-address')
     })
 
-    it('should apply the 100 KB minimum charge', async () => {
+    it('should apply the flat 4,000-sat minimum payment', async () => {
       sandbox.stub(uut.axios, 'get').resolves({
         data: { address: PAYOUT_ADDRESS, satsPerMb: 10000 }
       })
 
-      // 0.01 MB at 10000 sats/MB would be 100 sats, but the locked 100 KB
-      // minimum charge is 1000 sats.
+      // 0.01 MB at 10000 sats/MB meters 100 sats, so the flat 4,000-sat minimum
+      // payment binds.
       const result = await uut.getQuote({ fileSizeInMegabytes: 0.01 })
 
-      assert.equal(result.satsRequired, 1000)
+      assert.equal(result.satsRequired, 4000)
     })
 
-    it('should dust-bound the minimum charge at 546 sats', async () => {
+    it('should apply the flat 4,000-sat minimum payment at a tiny rate', async () => {
       sandbox.stub(uut.axios, 'get').resolves({
         data: { address: PAYOUT_ADDRESS, satsPerMb: 100 }
       })
 
-      // 0.01 MB at 100 sats/MB would be 1 sat, and the 100 KB charge would be
-      // 10 sats. Both are dust, so the quote is floored at 546 sats.
+      // 0.01 MB at 100 sats/MB meters 1 sat, so the quote is the flat 4,000-sat
+      // minimum payment.
       const result = await uut.getQuote({ fileSizeInMegabytes: 0.01 })
 
-      assert.equal(result.satsRequired, 546)
+      assert.equal(result.satsRequired, 4000)
+    })
+
+    it('should stop applying the minimum payment at the meter crossover', async () => {
+      sandbox.stub(uut.axios, 'get').resolves({
+        data: { address: PAYOUT_ADDRESS, satsPerMb: 5700 }
+      })
+
+      // 700,000 bytes @ 5700 sats/MB meters 3990 sats -> 4,000 floor.
+      const below = await uut.getQuote({ fileSizeInMegabytes: 0.7 })
+      assert.equal(below.satsRequired, 4000)
+
+      // 1 MB @ 5700 sats/MB = 5700 sats, above the floor.
+      const above = await uut.getQuote({ fileSizeInMegabytes: 1 })
+      assert.equal(above.satsRequired, 5700)
     })
 
     it('should throw if the pin-service does not return a payout address', async () => {
