@@ -193,11 +193,11 @@ class MsgNostrSend {
       const wif = this.bchWallet.walletInfo.privateKey
       const { privKeyBuf, nostrPubKey } = this.bchNostr.keys.createNostrPubKeyFromWif({ wif })
 
-      // Relay can be overridden (NOSTR_RELAY_WS) -- e.g. when the PSF relay is
+      // Relay can be overridden (NOSTR_RELAY_WS) -- e.g. when the default relay is
       // unreachable. The message body is E2EE to the receiver's pubkey, so any
       // relay carries only ciphertext; the eventId is referenced by the
       // on-chain signal tx.
-      const relayWs = process.env.NOSTR_RELAY_WS || 'wss://nostr-relay.psfoundation.info'
+      const relayWs = process.env.NOSTR_RELAY_WS || 'wss://nostr-relay.cashstack.nl'
 
       const uploadObj = {
         privKeyBuf,
