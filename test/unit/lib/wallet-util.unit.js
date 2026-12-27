@@ -82,4 +82,38 @@ describe('#wallet-util', () => {
       }
     })
   })
+
+  describe('#instanceMsgOrchestrator', () => {
+    it('should instantiate the bch-message-lib orchestrator (BchMessage.msg)', async () => {
+      const wallet = await uut.instanceWallet('test123')
+
+      const orchestrator = uut.instanceMsgOrchestrator(wallet)
+
+      assert.isFunction(orchestrator.send)
+      assert.isFunction(orchestrator.read)
+    })
+
+    it('should pass optional config through (e.g. relayWs, pinClient)', async () => {
+      const wallet = await uut.instanceWallet('test123')
+      const pinClient = { pin: () => {} }
+
+      const orchestrator = uut.instanceMsgOrchestrator(wallet, {
+        relayWs: 'wss://relay.example.com',
+        pinClient
+      })
+
+      assert.equal(orchestrator.pinClient, pinClient)
+      assert.equal(orchestrator.relayClient.relayWs, 'wss://relay.example.com')
+    })
+
+    it('should throw an error if wallet is not specified', () => {
+      try {
+        uut.instanceMsgOrchestrator()
+
+        assert.fail('Unexpected code path')
+      } catch (err) {
+        assert.include(err.message, 'Must pass instance of minimal-slp-wallet.')
+      }
+    })
+  })
 })

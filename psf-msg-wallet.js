@@ -19,6 +19,8 @@ import MsgVerify from './src/commands/msg-verify.js'
 import MsgNostrSend from './src/commands/msg-nostr-send.js'
 import MsgNostrCheck from './src/commands/msg-nostr-check.js'
 import MsgNostrRead from './src/commands/msg-nostr-read.js'
+import MsgSend from './src/commands/msg-send.js'
+import MsgRead from './src/commands/msg-read.js'
 import FileStage from './src/commands/file-stage.js'
 import FilePin from './src/commands/file-pin.js'
 import Txt2Json from './src/commands/txt2json.js'
@@ -36,6 +38,8 @@ const msgVerify = new MsgVerify()
 const msgNostrSend = new MsgNostrSend()
 const msgNostrCheck = new MsgNostrCheck()
 const msgNostrRead = new MsgNostrRead()
+const msgSend = new MsgSend()
+const msgRead = new MsgRead()
 const fileStage = new FileStage()
 const filePin = new FilePin()
 const txt2Json = new Txt2Json()
@@ -124,6 +128,27 @@ program.command('msg-nostr-read')
   .option('-t, --txid <string>', 'TXID of the message signal. Displayed by msg-check-nostr')
   .option('-d, --data', 'Display data attached to the message')
   .action(msgNostrRead.run)
+
+// Collect a repeatable option into an array.
+const collectList = (value, previous) => previous.concat([value])
+
+program.command('msg-send')
+  .description('Send an E2EE message to a BCH address through the message orchestrator (Nostr transport + optional on-chain signal). Attachments are not configured in this phase — --attach is not supported yet.')
+  .argument('[text]', 'message text to send (or use -m, --msg)')
+  .option('-n, --name <string>', 'wallet name used to sign and send the message')
+  .option('-a, --addr <cashaddr>', 'recipient BCH address (cashaddr)')
+  .option('-m, --msg <string>', 'message text to send')
+  .option('-t, --attach <path>', 'attach a file (repeatable). Not configured yet — ships with the REST-service phase', collectList, [])
+  .option('-s, --signal', 'broadcast an on-chain signal transaction to notify the recipient')
+  .action((text, options) => msgSend.run({ ...options, text }))
+
+program.command('msg-read')
+  .description('Read the E2EE message inbox for a wallet address through the message orchestrator. Attachment download (--download) is not configured in this phase.')
+  .option('-n, --name <string>', 'wallet name used to decrypt the messages')
+  .option('-a, --addr <cashaddr>', 'address to read the inbox for (defaults to the wallet address)')
+  .option('-s, --since <unix-seconds>', 'only show messages at or after this unix timestamp (seconds)')
+  .option('-d, --download', 'download and decrypt attachments. Not configured yet — ships with the REST-service phase')
+  .action(msgRead.run)
 
 program.command('file-stage')
   .description('Upload and stage a file for pinning to the PSFFPP network')
