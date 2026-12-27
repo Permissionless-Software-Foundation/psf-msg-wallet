@@ -28,6 +28,7 @@ class WalletUtil {
     this.saveWallet = this.saveWallet.bind(this)
     this.instanceWallet = this.instanceWallet.bind(this)
     this.instanceMsgLib = this.instanceMsgLib.bind(this)
+    this.instanceMsgOrchestrator = this.instanceMsgOrchestrator.bind(this)
     this.instanceEncryptLib = this.instanceEncryptLib.bind(this)
     this.instancePsffpp = this.instancePsffpp.bind(this)
   }
@@ -83,6 +84,19 @@ class WalletUtil {
     const msgLib = new this.MsgLib({ wallet })
 
     return msgLib
+  }
+
+  // Instantiate the high-level message orchestrator (BchMessage.msg). The
+  // optional config can inject a pinClient/relayClient; keys stay in the
+  // wallet and are passed to the library, never stored here.
+  instanceMsgOrchestrator (wallet, config = {}) {
+    if (!wallet) {
+      throw new Error('Must pass instance of minimal-slp-wallet.')
+    }
+
+    const msgLib = new this.MsgLib({ wallet, ...config })
+
+    return msgLib.msg
   }
 
   // Instantiate the
