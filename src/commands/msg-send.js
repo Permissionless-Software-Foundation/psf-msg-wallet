@@ -15,6 +15,7 @@
 
 // Local libraries
 import WalletUtil from '../lib/wallet-util.js'
+import createPqKeyProvider from '../lib/pq-key-provider.js'
 
 // Error returned when --attach is used. Attachments need an injected pinClient
 // backed by the PSFFPP payment/claim flow (see the file-pin command).
@@ -44,6 +45,14 @@ class MsgSend {
       // overridden with NOSTR_RELAY_WS, same as msg-nostr-send.
       const orchConfig = {}
       if (process.env.NOSTR_RELAY_WS) orchConfig.relayWs = process.env.NOSTR_RELAY_WS
+
+      // Opt-in hybrid post-quantum encryption (phase ②e). Default OFF: without
+      // --pq or PSF_MSG_PQ=1 no pq provider is injected, preserving the exact
+      // legacy v1 ECIES send path.
+      if (this.pqOptIn(flags)) {
+        orchConfig.pq = createPqKeyProvider({ wallet: this.bchWallet })
+      }
+
       this.msgOrch = this.walletUtil.instanceMsgOrchestrator(this.bchWallet, orchConfig)
 
       // Send the message. (Primary orchestration function)
@@ -65,6 +74,11 @@ class MsgSend {
       console.error('Error in msg-send: ', err)
       return 0
     }
+  }
+
+  // Hybrid PQ sends are opt-in via the --pq flag or PSF_MSG_PQ=1.
+  pqOptIn (flags = {}) {
+    return Boolean(flags.pq) || process.env.PSF_MSG_PQ === '1'
   }
 
   validateFlags (flags = {}) {

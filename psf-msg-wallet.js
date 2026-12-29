@@ -21,6 +21,7 @@ import MsgNostrCheck from './src/commands/msg-nostr-check.js'
 import MsgNostrRead from './src/commands/msg-nostr-read.js'
 import MsgSend from './src/commands/msg-send.js'
 import MsgRead from './src/commands/msg-read.js'
+import MsgPqKey from './src/commands/msg-pqkey.js'
 import FileStage from './src/commands/file-stage.js'
 import FilePin from './src/commands/file-pin.js'
 import Txt2Json from './src/commands/txt2json.js'
@@ -40,6 +41,7 @@ const msgNostrCheck = new MsgNostrCheck()
 const msgNostrRead = new MsgNostrRead()
 const msgSend = new MsgSend()
 const msgRead = new MsgRead()
+const msgPqKey = new MsgPqKey()
 const fileStage = new FileStage()
 const filePin = new FilePin()
 const txt2Json = new Txt2Json()
@@ -140,6 +142,7 @@ program.command('msg-send')
   .option('-m, --msg <string>', 'message text to send')
   .option('-t, --attach <path>', 'attach a file (repeatable). Not configured yet — ships with the REST-service phase', collectList, [])
   .option('-s, --signal', 'broadcast an on-chain signal transaction to notify the recipient')
+  .option('--pq', 'enable opt-in hybrid post-quantum encryption (or set PSF_MSG_PQ=1)')
   .action((text, options) => msgSend.run({ ...options, text }))
 
 program.command('msg-read')
@@ -149,6 +152,13 @@ program.command('msg-read')
   .option('-s, --since <unix-seconds>', 'only show messages at or after this unix timestamp (seconds)')
   .option('-d, --download', 'download and decrypt attachments. Not configured yet — ships with the REST-service phase')
   .action(msgRead.run)
+
+program.command('msg-pqkey')
+  .description('Manage the local cache of peers\' ML-KEM-768 post-quantum public keys')
+  .option('-a, --addr <cashAddr>', 'BCH cash address to associate with the key')
+  .option('-k, --key <base64ek>', 'base64-encoded 1184-byte ML-KEM-768 encapsulation key')
+  .option('-l, --list', 'list cached PQ keys')
+  .action(msgPqKey.run)
 
 program.command('file-stage')
   .description('Upload and stage a file for pinning to the PSFFPP network')

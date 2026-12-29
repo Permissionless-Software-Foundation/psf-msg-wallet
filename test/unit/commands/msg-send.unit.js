@@ -162,6 +162,69 @@ describe('#msg-send', () => {
       }
     })
 
+    it('should not inject a pq provider by default (regression guard)', async () => {
+      sandbox.stub(console, 'log')
+      const previousPq = process.env.PSF_MSG_PQ
+      delete process.env.PSF_MSG_PQ
+
+      try {
+        await uut.run({
+          name: 'test123',
+          addr: RECIPIENT,
+          msg: 'legacy default'
+        })
+
+        const orchConfig = uut.walletUtil.instanceMsgOrchestrator.firstCall.args[1]
+        assert.notProperty(orchConfig, 'pq')
+      } finally {
+        if (previousPq === undefined) delete process.env.PSF_MSG_PQ
+        else process.env.PSF_MSG_PQ = previousPq
+      }
+    })
+
+    it('should inject a pq provider when PSF_MSG_PQ=1', async () => {
+      sandbox.stub(console, 'log')
+      const previousPq = process.env.PSF_MSG_PQ
+      process.env.PSF_MSG_PQ = '1'
+
+      try {
+        await uut.run({
+          name: 'test123',
+          addr: RECIPIENT,
+          msg: 'pq env enabled'
+        })
+
+        const orchConfig = uut.walletUtil.instanceMsgOrchestrator.firstCall.args[1]
+        assert.isObject(orchConfig.pq)
+        assert.isFunction(orchConfig.pq.getPqPubkeyFor)
+      } finally {
+        if (previousPq === undefined) delete process.env.PSF_MSG_PQ
+        else process.env.PSF_MSG_PQ = previousPq
+      }
+    })
+
+    it('should inject a pq provider when --pq is passed', async () => {
+      sandbox.stub(console, 'log')
+      const previousPq = process.env.PSF_MSG_PQ
+      delete process.env.PSF_MSG_PQ
+
+      try {
+        await uut.run({
+          name: 'test123',
+          addr: RECIPIENT,
+          msg: 'pq flag enabled',
+          pq: true
+        })
+
+        const orchConfig = uut.walletUtil.instanceMsgOrchestrator.firstCall.args[1]
+        assert.isObject(orchConfig.pq)
+        assert.isFunction(orchConfig.pq.getPqPubkeyFor)
+      } finally {
+        if (previousPq === undefined) delete process.env.PSF_MSG_PQ
+        else process.env.PSF_MSG_PQ = previousPq
+      }
+    })
+
     it('should reject --attach with the scoped-out error and not call the orchestrator', async () => {
       const errorStub = sandbox.stub(console, 'error')
 
