@@ -25,6 +25,20 @@ This software requires node.js v20 or higher. Instructions for installation:
 This fork retains all the commands available in [psf-bch-wallet](https://github.com/Permissionless-Software-Foundation/psf-bch-wallet). Check that README for additional commands.
 
 -----
+
+### Post-quantum encryption (opt-in)
+
+The `msg-send` and `msg-read` commands support opt-in hybrid post-quantum content encryption (classical secp256k1 ECDH combined with ML-KEM-768). It is **off by default** — without opt-in, messages use the legacy v1 ECIES format byte-for-byte.
+
+- Enable it for a send with `--pq`, or globally by setting `PSF_MSG_PQ=1` in the environment.
+- Sending to yourself works immediately: the CLI derives your own ML-KEM-768 public key from the wallet mnemonic and uses hybrid encryption for your own address.
+- Peer keys are learned automatically. When `msg-read` decrypts a hybrid-encrypted message, the sender's public key (embedded as `senderPqEk`) is cached under their BCH address, so replies to that peer become hybrid automatically.
+- Recipients with no known PQ key gracefully fall back to the legacy v1 ECIES format.
+- The key cache is stored at `~/.psf-msg-wallet/pq-keys.json` (override with the `PQ_KEYS_FILE` environment variable). You can inspect or seed it with `msg-pqkey`:
+
+  - `node psf-msg-wallet.js msg-pqkey --list` — list cached keys.
+  - `node psf-msg-wallet.js msg-pqkey --addr <cashAddr> --key <base64ek>` — manually add a peer's 1184-byte ML-KEM-768 encapsulation key.
+
 -----
 
 #### Check For New Messages
