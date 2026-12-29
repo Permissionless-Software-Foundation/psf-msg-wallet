@@ -14,6 +14,7 @@
 
 // Local libraries
 import WalletUtil from '../lib/wallet-util.js'
+import createPqKeyProvider from '../lib/pq-key-provider.js'
 
 // Error returned when --download is used. Retrieving attachments needs an
 // injected pinClient with a download() method (see the file-stage-cli
@@ -31,6 +32,7 @@ class MsgRead {
     this.validateFlags = this.validateFlags.bind(this)
     this.msgRead = this.msgRead.bind(this)
     this.formatMsg = this.formatMsg.bind(this)
+    this.recordPqKeys = this.recordPqKeys.bind(this)
   }
 
   async run (flags = {}) {
@@ -40,6 +42,9 @@ class MsgRead {
       // Initialize the wallet.
       this.bchWallet = await this.walletUtil.instanceWallet(flags.name)
       await this.bchWallet.initialize()
+
+      // Provider used to cache peers' PQ keys found in decrypted messages.
+      this.pqProvider = createPqKeyProvider({ wallet: this.bchWallet })
 
       // Instantiate the message orchestrator (BchMessage.msg). Relay can be
       // overridden with NOSTR_RELAY_WS, same as msg-nostr-send.
@@ -106,7 +111,36 @@ class MsgRead {
 
     const messages = await this.msgOrch.read(readObj)
 
+    // Cache sender PQ keys from any hybrid-encrypted messages. Failures here
+    // must never fail reading the inbox.
+    await this.recordPqKeys(messages)
+
     return { addr, messages }
+  }
+
+  // Persist any senderPqEk embedded in decrypted hybrid payloads, keyed by the
+  // message's sender address. Guarded so cache failures never break reading.
+  async recordPqKeys (messages = []) {
+    if (!Array.isArray(messages) || messages.length === 0) return
+
+    let provider = this.pqProvider
+    if (!provider) {
+      if (!this.bchWallet) return
+      provider = createPqKeyProvider({ wallet: this.bchWallet })
+      this.pqProvider = provider
+    }
+
+    for (let i = 0; i < messages.length; i++) {
+      const msg = messages[i]
+      try {
+        if (!msg || typeof msg.sender !== 'string' || msg.sender === '') continue
+        if (typeof msg.senderPqEk !== 'string' || msg.senderPqEk === '') continue
+
+        await provider.recordKey(msg.sender, msg.senderPqEk)
+      } catch (err) {
+        // Ignore cache write failures; the message still reads normally.
+      }
+    }
   }
 
   // The wallet's own cash address, used when --addr is not given.

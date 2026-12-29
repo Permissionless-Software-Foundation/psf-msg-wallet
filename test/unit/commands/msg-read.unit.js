@@ -9,6 +9,9 @@
 // Global npm libraries
 import { assert } from 'chai'
 import sinon from 'sinon'
+import { promises as fs } from 'fs'
+import os from 'os'
+import path from 'path'
 
 // Local libraries
 import MsgRead, { DOWNLOAD_NOT_CONFIGURED } from '../../../src/commands/msg-read.js'
@@ -147,6 +150,69 @@ describe('#msg-read', () => {
         } else {
           process.env.NOSTR_RELAY_WS = previousRelay
         }
+      }
+    })
+
+    it('should cache the sender PQ key from a hybrid payload', async () => {
+      sandbox.stub(console, 'log')
+
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'msg-read-pq-'))
+      const cacheFile = path.join(tmpDir, 'pq-keys.json')
+      const previousEnv = process.env.PQ_KEYS_FILE
+      process.env.PQ_KEYS_FILE = cacheFile
+
+      const senderEk = Buffer.alloc(1184, 5).toString('base64')
+      fakeOrch.read.resolves([
+        {
+          eventId: 'e'.repeat(64),
+          text: 'hybrid hello',
+          attachments: [],
+          sender: OTHER_ADDR,
+          senderPqEk: senderEk
+        }
+      ])
+
+      try {
+        const result = await uut.run({ name: 'test123' })
+
+        assert.equal(result.length, 1)
+
+        const raw = await fs.readFile(cacheFile, 'utf8')
+        assert.equal(JSON.parse(raw)[OTHER_ADDR], senderEk)
+      } finally {
+        if (previousEnv === undefined) delete process.env.PQ_KEYS_FILE
+        else process.env.PQ_KEYS_FILE = previousEnv
+        await fs.rm(tmpDir, { recursive: true, force: true })
+      }
+    })
+
+    it('should not fail reading when the sender PQ key is corrupt', async () => {
+      sandbox.stub(console, 'log')
+
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'msg-read-pq-bad-'))
+      const cacheFile = path.join(tmpDir, 'pq-keys.json')
+      const previousEnv = process.env.PQ_KEYS_FILE
+      process.env.PQ_KEYS_FILE = cacheFile
+
+      fakeOrch.read.resolves([
+        {
+          eventId: 'f'.repeat(64),
+          text: 'hybrid with bad key',
+          attachments: [],
+          sender: OTHER_ADDR,
+          senderPqEk: 'corrupt-key'
+        }
+      ])
+
+      try {
+        const result = await uut.run({ name: 'test123' })
+
+        assert.equal(result.length, 1)
+        assert.equal(result[0].text, 'hybrid with bad key')
+      } finally {
+        if (previousEnv === undefined) delete process.env.PQ_KEYS_FILE
+        else process.env.PQ_KEYS_FILE = previousEnv
+        await fs.rm(tmpDir, { recursive: true, force: true })
       }
     })
 
